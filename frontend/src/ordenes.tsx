@@ -103,7 +103,7 @@ export function OrderDetail({ recordId }: { recordId: string }) {
     <nav className="tabs" aria-label="Secciones de la orden">{tabs.map(([key, text]) =>
       <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} className={tab === key ? 'selected' : ''} onClick={() => setTab(key)}>{text}</button>)}</nav>
     {tab === 'trabajo' && <>
-      <Panel title="Recepción y reparación"><Summary row={order} fields={['reception_notes', 'diagnosis', 'proposed_work', ...(order.rejection_reason ? ['rejection_reason'] : [])]} />
+      <Panel title="Recepción y reparación"><Summary row={order} fields={['reception_notes', 'diagnosis', 'proposed_work', 'required_parts', ...(order.rejection_reason ? ['rejection_reason'] : [])]} />
         {order.status === 'correccion' && <p className="callout">Registra la corrección realizada antes de repetir la prueba.</p>}
         {canManage && order.status === 'terminada' && !order.delivered_at && !lastNotice && <p className="callout">Registra el aviso de reparación terminada al cliente.</p>}
         {canManage && order.status === 'terminada' && !order.delivered_at && lastNotice && !canPayDelivery && <p className="callout">Registra el cobro pendiente o un compromiso que cubra el saldo.</p>}

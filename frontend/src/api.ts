@@ -48,6 +48,21 @@ export async function request<T>(path: string, method: Method = 'GET', body?: Ro
   return data as T
 }
 
+export async function download(path: string, filename: string) {
+  const response = await fetch(api + '/api/v1' + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} })
+  if (!response.ok) {
+    if (response.status === 401) window.dispatchEvent(new Event('peti:expired'))
+    const data = await response.json().catch(() => null)
+    throw new ApiError(response.status, typeof data?.detail === 'string' ? data.detail : 'No se pudo generar el reporte.')
+  }
+  const url = URL.createObjectURL(await response.blob())
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename })
+  document.body.append(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
 export function query(path: string, values: Row) {
   const params = new URLSearchParams()
   Object.entries(values).forEach(([key, value]) => {

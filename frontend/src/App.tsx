@@ -3,11 +3,12 @@ import type { FormEvent } from 'react'
 import { Appointment, Agenda, ContactDetail, Directory, RequestDetail, Requests } from './atencion'
 import { Closing, Closings } from './cierres'
 import { Continuity, Training } from './continuidad'
+import { DashboardCharts } from './graficos'
 import { OrderDetail, Orders } from './ordenes'
 import { Inventory } from './repuestos'
 import { ApiError, message, query, request, setToken } from './api'
 import type { Contract, Row, Session, User } from './api'
-import { Action, ActionDialog, Alert, AppContext, Button, DataState, DataTable, Panel, Summary, go, id, label, manager, today, useApp, useData } from './ui'
+import { Action, ActionDialog, Alert, AppContext, Button, ConfirmButton, DataState, DataTable, Panel, Summary, go, id, label, manager, today, useApp, useData } from './ui'
 import type { ActionSpec } from './ui'
 
 const storage = 'peti-session'
@@ -90,6 +91,7 @@ function Dashboard() {
       <div className="metric"><span>Con avance hoy</span><strong>{String(metric.data.updated_today)}</strong></div>
       <div className="metric"><span>Cobertura de avances</span><strong>{metric.data.percentage == null ? '—' : metric.data.percentage + '%'}</strong></div>
     </div>}</DataState>}
+    {staff && <DashboardCharts />}
     {staff && <div className="dashboard-grid">
       <Panel title={technical ? 'Órdenes asignadas y diagnósticos' : 'Órdenes recientes'} tools={<Button secondary to="/ordenes">Ver órdenes</Button>}>
         <DataTable path="/orders?limit=6" columns={['id', 'status', 'estimated_delivery_at']} actions={row => <Button secondary to={'/ordenes/' + id(row)}>Abrir</Button>} />
@@ -217,7 +219,7 @@ function App() {
               <a href={'#' + item.path} key={item.path} aria-current={base === item.path ? 'page' : undefined} onClick={() => setMobileMenu(false)}><span aria-hidden="true">{item.symbol}</span>{item.name}</a>)}
           </div>)}
         </nav>
-        <div className="sidebar-footer"><Button secondary to="/perfil">Mi perfil</Button><Button secondary onClick={() => void logout()}>Salir</Button></div>
+        <div className="sidebar-footer"><Button secondary to="/perfil">Mi perfil</Button><ConfirmButton title="Cerrar sesión" tone="danger" confirmLabel="Sí, salir" message="Se cerrará tu sesión en este navegador. Los cambios guardados no se perderán." onConfirm={logout}>Salir</ConfirmButton></div>
       </aside>
       <div className="workspace">
         <header className="topbar">

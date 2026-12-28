@@ -69,7 +69,7 @@ export function Requests() {
   const state = useData<Row[]>(query('/requests', { status, offset: page * 15, limit: 15 }))
   return <Panel title="Bandeja de solicitudes" tools={<Button to="/clientes">Buscar cliente</Button>}>
     <div className="filters"><label className="field"><span>Estado</span><select value={status} onChange={event => { setStatus(event.target.value); setPage(0) }}>
-      <option value="">Todos</option><option value="pendiente">Pendiente</option><option value="cita">Con cita</option><option value="recepcion_directa">Recepción directa</option>
+      <option value="">Todos</option><option value="pendiente">Pendiente</option><option value="cita">Con cita</option><option value="recepcion_directa">Recepción directa</option><option value="atendida">Atendida sin cita</option>
     </select></label></div>
     <DataState state={state}>{state.data && <><Table rows={state.data} columns={['id', clientColumn, vehicleColumn, 'reason', 'channel', 'status', 'created_at']}
       actions={row => <Button secondary to={'/solicitudes/' + id(row)}>Ver solicitud</Button>} /><Pager page={page} setPage={setPage} length={state.data.length} /></>}</DataState>
@@ -96,7 +96,8 @@ export function RequestDetail({ recordId }: { recordId: string }) {
     <Summary row={row} fields={['reason', 'channel', 'created_by', 'created_at']} />
     <div className="actions">
       {row.status === 'pendiente' && <><Action secondary={false} spec={{ title: 'Agendar cita', path: '/appointments', route: '/appointments', preset: { request_id: row.id }, onDone: item => go('/agenda/' + id(item)) }} />
-        <Action spec={{ title: 'Derivar a recepción directa', path: endpoint + '/direct-reception', route: '/requests/{request_id}/direct-reception', confirm: 'La solicitud quedará lista para abrir una orden de trabajo.' }} /></>}
+        <Action spec={{ title: 'Derivar a recepción directa', path: endpoint + '/direct-reception', route: '/requests/{request_id}/direct-reception', confirm: 'La solicitud quedará lista para abrir una orden de trabajo.' }} />
+        <Action spec={{ title: 'Registrar atención sin cita', path: endpoint + '/close', route: '/requests/{request_id}/close', confirm: 'La atención quedará registrada y la solicitud se cerrará sin cita ni recepción.' }} /></>}
       {appointment && <Button secondary to={'/agenda/' + id(appointment)}>Ver cita</Button>}
       {order ? <Button to={'/ordenes/' + id(order)}>Ver OT #{id(order)}</Button> :
         (row.status === 'recepcion_directa' || appointment?.status === 'atendida') && !orders.loading && <Receive requestId={row.id} />}

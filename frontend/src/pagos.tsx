@@ -21,7 +21,7 @@ export function OrderPayments({ orderId, balance }: { orderId: string; balance: 
         choices: { method: ['Efectivo', 'Transferencia', 'Tarjeta', 'Yape', 'Plin', 'Otro'].map(value => ({ value, label: value })) } }} />
       <Action spec={{ title: 'Registrar compromiso', path: path + '/commitments', route: route + '/commitments', hint: 'El compromiso conserva el saldo pendiente hasta que se registre el pago.' }} />
     </div>}>
-      <DataState state={balance}>{balance.data && <Summary row={balance.data} fields={['authorized_amount', 'valid_payments', 'balance', 'financial_status']} />}</DataState>
+      <DataState state={balance}>{balance.data && <Summary row={balance.data} fields={['parts_cost', 'labor_and_other', 'authorized_amount', 'valid_payments', 'balance', 'financial_status']} />}</DataState>
     </Panel>
     <Panel title="Movimientos de pago"><DataState state={payments}>{payments.data && <Table rows={payments.data}
       columns={['id', 'amount', 'method', 'reference', 'status', 'created_at', 'void_reason']} actions={row => <>

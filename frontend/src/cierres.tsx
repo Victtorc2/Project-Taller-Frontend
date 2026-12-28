@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { query } from './api'
+import { download, message, query } from './api'
 import type { Row } from './api'
-import { Action, Badge, Button, DataState, Pager, Panel, Summary, Table, Timeline, go, id, money, shiftDay, today, useApp, useData } from './ui'
+import { Action, Alert, Badge, Button, ConfirmButton, DataState, Pager, Panel, Summary, Table, Timeline, go, id, money, shiftDay, today, useApp, useData } from './ui'
 
 const totals: [string, string][] = [
   ['sales_authorized', 'Servicios autorizados'], ['cash_collected_net', 'Cobros netos'], ['parts_received_net_cost', 'Costo neto de repuestos'],
@@ -35,6 +35,12 @@ export function Closings() {
   const [frequency, setFrequency] = useState('semanal')
   const [dates, setDates] = useState(() => lastPeriod('semanal'))
   const [preview, setPreview] = useState('')
+  const [exportError, setExportError] = useState('')
+  const exportCsv = () => {
+    setExportError('')
+    return download(query('/reports/export', { frequency, start_date: dates[0], end_date: dates[1] }), 'reporte_' + frequency + '_' + dates[0] + '_' + dates[1] + '.csv')
+      .catch(err => setExportError(message(err)))
+  }
   const report = useData<Row>(preview || undefined)
   const periods = useData<Row[]>('/periods')
   const [page, setPage] = useState(0)
@@ -47,7 +53,9 @@ export function Closings() {
         <label className="field"><span>Hasta</span><input type="date" required value={dates[1]} onChange={event => setDates([dates[0], event.target.value])} /></label>
         <button className="button">Consultar reporte</button>
       </form>
-      <DataState state={report}>{report.data && <Report row={report.data} />}</DataState>
+      <DataState state={report}>{report.data && <><Report row={report.data} />
+        <div className="actions"><ConfirmButton title="Exportar reporte" confirmLabel="Sí, descargar" message={'Se descargará el reporte ' + frequency + ' del ' + dates[0] + ' al ' + dates[1] + ' en formato CSV, compatible con Excel.'} onConfirm={exportCsv}>Exportar a Excel (CSV)</ConfirmButton><ConfirmButton title="Imprimir reporte" confirmLabel="Sí, imprimir" message="Se abrirá el cuadro de impresión del navegador. Elige «Guardar como PDF» para obtener el archivo." onConfirm={() => window.print()}>Imprimir / guardar PDF</ConfirmButton></div></>}</DataState>
+      {exportError && <Alert>{exportError}</Alert>}
     </Panel>
     <Panel title="Periodos de cierre" tools={<Action spec={{ title: 'Abrir periodo para revisión', path: '/periods', route: '/periods',
       initial: { frequency, start_date: dates[0], end_date: dates[1] }, onDone: row => go('/cierres/' + id(row)) }} />}>

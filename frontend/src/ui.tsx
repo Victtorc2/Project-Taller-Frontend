@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError, message, query, request, resolve } from './api'
 import type { Contract, Method, Row, Schema, User } from './api'
 
@@ -27,7 +28,8 @@ const terms: Record<string, string> = {
   vehicle_id: 'Vehículo', request_id: 'Solicitud', order_id: 'Orden de trabajo', technician_id: 'Responsable',
   assigned_to: 'Responsable', starts_at: 'Horario', ends_at: 'Fin', created_at: 'Registro', created_by: 'Registrado por',
   channel: 'Canal', reason: 'Motivo', reception_notes: 'Notas de recepción', diagnosis: 'Diagnóstico',
-  proposed_work: 'Trabajos propuestos', amount: 'Importe', description: 'Descripción', kind: 'Tipo', evidence: 'Evidencia',
+  proposed_work: 'Trabajos propuestos', required_parts: 'Repuestos necesarios', parts_cost: 'Costo de repuestos',
+  labor_and_other: 'Mano de obra y otros', amount: 'Importe', description: 'Descripción', kind: 'Tipo', evidence: 'Evidencia',
   estimated_delivery_at: 'Entrega estimada', delivered_at: 'Entrega real', returned_at: 'Devolución real',
   pending_work: 'Trabajo pendiente', quote_id: 'Presupuesto autorizado', passed: 'Prueba conforme', notes: 'Notas',
   approved: 'Aprobado', name: 'Nombre', sku: 'Código SKU', stock: 'Existencias', quantity: 'Cantidad',
@@ -49,6 +51,16 @@ const terms: Record<string, string> = {
   espera_repuesto: 'En espera de repuesto', espera_autorizacion: 'Pendiente de autorización', no_asistio: 'No asistió',
   recepcion_directa: 'Recepción directa', cerrada_sin_reparacion: 'Cerrada sin reparación', whatsapp: 'WhatsApp',
   valido: 'Válido', received: 'Recibido', action: 'Acción', actor_id: 'Responsable', detail: 'Detalle',
+  received_at: 'Recibido el', programar: 'Cita programada', reprogramar: 'Cita reprogramada', confirm: 'Cita confirmada',
+  attend: 'Cita atendida', 'no-show': 'Inasistencia', cancel: 'Cita cancelada', comunicacion_cliente: 'Comunicación al cliente',
+  recepcion: 'Recepción del vehículo', recepcion_repuesto: 'Recepción de repuesto', consumo_repuesto: 'Consumo de repuesto',
+  repuesto_solicitado: 'Repuesto solicitado', repuesto_aprobado: 'Repuesto aprobado', repuesto_rechazado: 'Repuesto rechazado',
+  repuesto_anulado: 'Repuesto anulado', repuesto_disponible: 'Repuesto asignado desde stock', devolucion_repuesto: 'Devolución al proveedor',
+  pedido: 'Pedido al proveedor', asignar: 'Responsable asignado', avance: 'Avance registrado', reanudar: 'Reparación reanudada',
+  anular_pago: 'Pago anulado', pago: 'Pago registrado', compromiso_pago: 'Compromiso de pago', entrega: 'Vehículo entregado',
+  cambio_fecha_estimada: 'Cambio de fecha estimada', devolucion_sin_reparacion: 'Devolución sin reparación', diferencia: 'Diferencia registrada',
+  resolver: 'Diferencia resuelta', confirmar: 'Cierre confirmado', reabrir: 'Cierre reabierto', crear: 'Periodo creado',
+  pagado: 'Pagado', parcial: 'Parcial', pendiente: 'Pendiente', sin_importe: 'Sin importe', atendida: 'Atendida',
   available: 'Cupos disponibles', capacity: 'Capacidad', resolution: 'Resolución', digital_id: 'Registro digital',
 }
 export function label(key: string) {
@@ -64,7 +76,7 @@ export function display(value: unknown, key = ''): string {
     const date = new Date(value.endsWith('Z') || /[+-]\d\d:\d\d$/.test(value) ? value : value + 'Z')
     if (!Number.isNaN(+date)) return new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Lima' }).format(date)
   }
-  if (/amount|cost|balance|expense|result/.test(key) && /^-?\d+(\.\d+)?$/.test(String(value))) return money(value)
+  if (/amount|cost|balance|expense|result|labor|payments/.test(key) && /^-?\d+(\.\d+)?$/.test(String(value))) return money(value)
   if (Array.isArray(value)) return value.map(item => display(item)).join(', ') || '—'
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
@@ -110,7 +122,7 @@ export function Badge({ value }: { value: unknown }) {
   return <span className={'badge ' + tone}>{label(name)}</span>
 }
 export function Summary({ row, fields }: { row: Row; fields: string[] }) {
-  return <dl className="summary">{fields.map(key => <div key={key}><dt>{label(key)}</dt><dd>{key === 'status' ? <Badge value={row[key]} /> : display(row[key], key)}</dd></div>)}</dl>
+  return <dl className="summary">{fields.map(key => <div key={key}><dt>{label(key)}</dt><dd>{key === 'status' || key === 'financial_status' ? <Badge value={row[key]} /> : display(row[key], key)}</dd></div>)}</dl>
 }
 export type Column = string | { key: string; title?: string; render: (row: Row) => ReactNode }
 export function Table({ rows, columns, actions }: { rows: Row[]; columns: Column[]; actions?: (row: Row) => ReactNode }) {
@@ -163,6 +175,64 @@ function Field({ name, schema, required, defaultValue, choices }: { name: string
   </label>
 }
 
+const dangerWords = /anular|rechazar|cancelar|desactivar|devolver|inasistencia|reabrir|salir|eliminar|cerrar sesi/i
+export type ConfirmTone = 'danger' | 'normal'
+export const toneOf = (text: string): ConfirmTone => dangerWords.test(text) ? 'danger' : 'normal'
+type Detail = { label: string; value: string }
+type ConfirmProps = {
+  title: string; message?: ReactNode; details?: Detail[]; tone?: ConfirmTone; confirmLabel?: string; busy?: boolean; error?: string;
+  onConfirm: () => void; onCancel: () => void; cancelLabel?: string
+}
+
+export function ConfirmView({ title, message: text, details = [], tone = 'normal', confirmLabel, busy = false, error, onConfirm, onCancel, cancelLabel = 'Cancelar' }: ConfirmProps) {
+  const accept = useRef<HTMLButtonElement>(null)
+  useEffect(() => { accept.current?.focus() }, [])
+  return <div className={'confirm confirm-' + tone}>
+    <div className="confirm-icon" aria-hidden="true">{tone === 'danger' ? '!' : '✓'}</div>
+    <h2 id="dialog-title" className="confirm-title">{title}</h2>
+    <p className="confirm-text">{text ?? (tone === 'danger' ? 'Esta acción puede no poder deshacerse. ¿Deseas continuar?' : 'Revisa la información antes de continuar. La operación quedará registrada en el historial.')}</p>
+    {details.length > 0 && <dl className="confirm-details">{details.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>}
+    {error && <Alert>{error}</Alert>}
+    <footer className="confirm-actions">
+      <button type="button" className="button secondary" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
+      <button type="button" ref={accept} className={'button ' + (tone === 'danger' ? 'danger' : '')} disabled={busy} onClick={onConfirm}>
+        {busy ? <><span className="spinner" aria-hidden="true" />Procesando…</> : confirmLabel ?? 'Sí, confirmar'}</button>
+    </footer>
+  </div>
+}
+
+export function ConfirmDialog(props: ConfirmProps) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => { dialog.current?.showModal() }, [])
+  // Se monta en <body> para que el modal se vea aunque el botón esté en un contenedor oculto (p. ej. el menú móvil).
+  return createPortal(<dialog ref={dialog} className="confirm-dialog" aria-labelledby="dialog-title"
+    onCancel={event => { event.preventDefault(); if (!props.busy) props.onCancel() }}
+    onClick={event => { if (event.target === dialog.current && !props.busy) props.onCancel() }}>
+    <ConfirmView {...props} />
+  </dialog>, document.body)
+}
+
+/** Botón que pide confirmación en un modal antes de ejecutar su función. */
+export function ConfirmButton({ children, onConfirm, title, message: text, tone, confirmLabel, secondary = true, disabled = false }: {
+  children: ReactNode; onConfirm: () => unknown; title: string; message?: ReactNode; tone?: ConfirmTone; confirmLabel?: string; secondary?: boolean; disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function run() {
+    setBusy(true)
+    setError('')
+    try { await onConfirm(); setOpen(false) }
+    catch (err) { setError(message(err)) }
+    finally { setBusy(false) }
+  }
+  return <>
+    <Button secondary={secondary} disabled={disabled} onClick={() => { setError(''); setOpen(true) }}>{children}</Button>
+    {open && <ConfirmDialog title={title} message={text} tone={tone ?? toneOf(title)} confirmLabel={confirmLabel} busy={busy} error={error}
+      onConfirm={() => void run()} onCancel={() => setOpen(false)} />}
+  </>
+}
+
 export function ActionDialog({ spec, close, onSuccess }: { spec: ActionSpec; close: () => void; onSuccess: () => void }) {
   const { contract, refresh } = useApp()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -171,6 +241,8 @@ export function ActionDialog({ spec, close, onSuccess }: { spec: ActionSpec; clo
   const [error, setError] = useState('')
   const [slots, setSlots] = useState<Choice[] | undefined>()
   const [day, setDay] = useState(() => String(spec.initial?.day ?? today()))
+  const [draft, setDraft] = useState<FormData>()
+  const [pending, setPending] = useState<{ search: Row; payload: Row; details: Detail[] }>()
   const key = useRef<{ body: string; value: string } | undefined>(undefined)
   const method = spec.method ?? 'POST'
   const operation = contract.paths['/api/v1' + spec.route]?.[method.toLowerCase() as Lowercase<Method>]
@@ -180,6 +252,10 @@ export function ActionDialog({ spec, close, onSuccess }: { spec: ActionSpec; clo
   const params = operation?.parameters?.filter(item => item.in === 'query') ?? []
   const usesSlots = spec.route === '/appointments' || spec.route.endsWith('/reschedule')
   const availability = useData<Row[]>(usesSlots ? query('/appointments/availability', { day }) : undefined)
+  const visibleFields = fields.filter(([name]) => name !== 'idempotency_key' && !(name in (spec.preset ?? {})))
+  const visibleParams = params.filter(item => !(item.name in (spec.preset ?? {})))
+  const hasForm = usesSlots || visibleFields.length + visibleParams.length > 0
+  const tone = toneOf(spec.title + ' ' + (spec.preset?.approved === false || spec.preset?.active === false ? 'rechazar' : ''))
   useEffect(() => { dialog.current?.showModal() }, [])
   const availableChoices = availability.data?.filter(slot => Number(slot.available) > 0)
     .map(slot => ({ value: String(slot.starts_at), label: display(slot.starts_at) + ' · ' + slot.available + ' cupo(s)' }))
@@ -191,26 +267,52 @@ export function ActionDialog({ spec, close, onSuccess }: { spec: ActionSpec; clo
     if (name.includes('password')) return String(raw)
     return String(raw).trim()
   }
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy.current || !operation) return
-    const form = new FormData(event.currentTarget)
+  function shown(name: string, raw: unknown, item: Schema) {
+    if (name.includes('password')) return '••••••••'
+    const options = name === 'starts_at' && usesSlots ? slots ?? availableChoices : spec.choices?.[name]
+    const chosen = options?.find(option => String(option.value) === String(raw))
+    if (chosen) return chosen.label.replace(/ · \d+ cupo\(s\)$/, '')
+    if (item.enum) return label(String(raw))
+    return display(raw, name)
+  }
+  function prepare(form?: FormData) {
     const payload: Row = {}
     const search: Row = {}
+    const details: Detail[] = []
     fields.forEach(([name, item]) => {
-      if (name !== 'idempotency_key') payload[name] = spec.preset?.[name] ?? value(form.get(name), resolve(contract, item), name)
+      if (name === 'idempotency_key') return
+      const resolved = resolve(contract, item)
+      payload[name] = spec.preset?.[name] ?? value(form?.get(name) ?? null, resolved, name)
+      if (!(name in (spec.preset ?? {})) && payload[name] !== undefined) details.push({ label: label(name), value: shown(name, payload[name], resolved) })
     })
-    params.forEach(item => { search[item.name] = spec.preset?.[item.name] ?? value(form.get(item.name), resolve(contract, item.schema), item.name) })
+    params.forEach(item => {
+      const resolved = resolve(contract, item.schema)
+      search[item.name] = spec.preset?.[item.name] ?? value(form?.get(item.name) ?? null, resolved, item.name)
+      if (!(item.name in (spec.preset ?? {})) && search[item.name] !== undefined) details.push({ label: label(item.name), value: shown(item.name, search[item.name], resolved) })
+    })
     if (fields.some(([name]) => name === 'idempotency_key')) {
       const signature = JSON.stringify(payload)
       if (key.current?.body !== signature) key.current = { body: signature, value: crypto.randomUUID() }
       payload.idempotency_key = key.current.value
     }
+    return { payload, search, details }
+  }
+  function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy.current || !operation) return
+    const form = new FormData(event.currentTarget)
+    setDraft(form)
+    setError('')
+    setPending(prepare(form))
+  }
+  async function send() {
+    const current = pending ?? prepare()
+    if (busy.current || !operation) return
     busy.current = true
     setSaving(true)
     setError('')
     try {
-      const data = await request<Row>(query(spec.path, search), method, body ? payload : undefined)
+      const data = await request<Row>(query(spec.path, current.search), method, body ? current.payload : undefined)
       spec.onDone?.(data)
       onSuccess()
     } catch (err) {
@@ -226,21 +328,30 @@ export function ActionDialog({ spec, close, onSuccess }: { spec: ActionSpec; clo
       }
     } finally { busy.current = false; setSaving(false) }
   }
-  return <dialog ref={dialog} aria-labelledby="dialog-title" onCancel={event => { event.preventDefault(); if (!busy.current) close() }}>
-    <form onSubmit={submit}><header className="dialog-head"><h2 id="dialog-title">{spec.title}</h2><button type="button" className="icon-button" aria-label="Cerrar" disabled={saving} onClick={close}>×</button></header>
-      {spec.hint && <p className="muted">{spec.hint}</p>}{spec.confirm && <p>{spec.confirm}</p>}
+  const confirming = !hasForm || !!pending
+  const initialFor = (name: string) => draft?.has(name) ? draft.get(name) : spec.initial?.[name]
+  const back = () => { setPending(undefined); setError('') }
+  return <dialog ref={dialog} className={confirming ? 'confirm-dialog' : ''} aria-labelledby="dialog-title"
+    onCancel={event => { event.preventDefault(); if (!busy.current) { if (pending) back(); else close() } }}>
+    {confirming ? <ConfirmView key="confirm" title={spec.title} tone={tone} busy={saving}
+      error={error || (!operation ? 'La API actual no ofrece esta acción.' : undefined)}
+      message={spec.confirm ?? (hasForm ? 'Revisa los datos ingresados. Al confirmar, la operación se guardará y quedará registrada en el historial.' : undefined)}
+      details={pending?.details} confirmLabel={tone === 'danger' ? 'Sí, ' + spec.title.toLowerCase() : 'Sí, confirmar'}
+      cancelLabel={pending ? '‹ Volver y editar' : 'Cancelar'} onConfirm={() => void send()} onCancel={() => pending ? back() : close()} /> :
+    <form onSubmit={review} key="form"><header className="dialog-head"><h2 id="dialog-title">{spec.title}</h2><button type="button" className="icon-button" aria-label="Cerrar" disabled={saving} onClick={close}>×</button></header>
+      {spec.hint && <p className="muted">{spec.hint}</p>}
       {error && <Alert>{error}</Alert>}{!operation && <Alert>La API actual no ofrece esta acción.</Alert>}
       {usesSlots && <label className="field"><span>Día de la cita</span><input type="date" value={day} required onChange={event => { setSlots(undefined); setDay(event.target.value) }} /></label>}
       {usesSlots && availability.error && <Alert>{availability.error}</Alert>}
-      <div className="form-grid">{fields.filter(([name]) => name !== 'idempotency_key' && !(name in (spec.preset ?? {}))).map(([name, item]) =>
+      <div className="form-grid">{visibleFields.map(([name, item]) =>
         <Field key={name === 'starts_at' ? name + day : name} name={name} schema={resolve(contract, item)}
-          required={body?.required?.includes(name) ?? false} defaultValue={spec.initial?.[name]}
+          required={body?.required?.includes(name) ?? false} defaultValue={initialFor(name)}
           choices={name === 'starts_at' && usesSlots ? slots ?? availableChoices ?? [] : spec.choices?.[name]} />)}
-      {params.filter(item => !(item.name in (spec.preset ?? {}))).map(item =>
-        <Field key={item.name} name={item.name} schema={resolve(contract, item.schema)} required={item.required ?? false} choices={spec.choices?.[item.name]} />)}</div>
+      {visibleParams.map(item =>
+        <Field key={item.name} name={item.name} schema={resolve(contract, item.schema)} required={item.required ?? false} defaultValue={initialFor(item.name)} choices={spec.choices?.[item.name]} />)}</div>
       {usesSlots && !(slots ?? availableChoices)?.length && <p className="muted">{availability.loading ? 'Consultando disponibilidad…' : 'No hay cupos disponibles este día.'}</p>}
-      <footer className="dialog-actions"><Button secondary disabled={saving} onClick={close}>Cancelar</Button><button className="button" disabled={saving || !operation}>{saving ? 'Guardando…' : method === 'GET' ? 'Consultar' : 'Confirmar'}</button></footer>
-    </form>
+      <footer className="dialog-actions"><Button secondary disabled={saving} onClick={close}>Cancelar</Button><button className="button" disabled={saving || !operation}>{method === 'GET' ? 'Consultar' : 'Continuar'}</button></footer>
+    </form>}
   </dialog>
 }
 export function choices(rows: Row[] | undefined, name: (row: Row) => string): Choice[] {
